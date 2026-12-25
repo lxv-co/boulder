@@ -1,0 +1,2049 @@
+```markdown
+# BUILD PROMPT: SISYPHUS'S ASCENT FEDERATED MICRO-APP
+
+---
+
+## SECTION 1: BOUNDED SCOPE & DOMAIN INVARIANTS
+
+### 1.1 Core Problem Statement
+The Sisyphus's Ascent Folly Instrument resolves the economic and existential friction of arbitrary token burning by modeling the myth of Sisyphus as a deterministic, cryptographically audited, stateful hill-climb engine where players offer tribute ($\Xi$) to push a boulder up Mount Tartarus against the stochastic entropy of the Klepsydra Water-Clock Engine.
+
+### 1.2 Primary Aggregate Root, Entities & Value Objects
+- **Aggregate Root**: `BoulderAscentSession`
+- **Value Objects**:
+  - `SessionId`: RFC-4122 UUID representing the immutable identity of an ascent pilgrimage.
+  - `TributeAmount`: Non-negative 64-bit integer tracking fixed-point micro-$\Xi$ ($1\,\Xi = 1{,}000{,}000$ micro-$\Xi$).
+  - `Altitude`: Non-negative fixed-point representation of summit progress in millimeters ($0$ to $1{,}000{,}000$ mm, where $1{,}000{,}000$ mm = $1{,}000.000$ meters = Summit).
+  - `KlepsydraEntropy`: Deterministic 256-bit hexadecimal entropy seed commitment representing water-clock fluid flow rate and leak duration.
+  - `FatigueCoefficient`: Fixed-point scalar (1.0000 to 5.0000) scaling boulder rollback velocity upon slippage.
+  - `CostCredits`: Non-negative integer representing the discrete gas/compute cost consumed by an agent action.
+  - `AscentPhase`: Discrete state enumeration: `IDLE`, `TRIBUTE_STAGED`, `PUSH_IN_PROGRESS`, `REPRIEVE_CONFERRED`, `SLIP_OCCURRED`, `SUMMIT_REACHED`, `ETERNAL_RECURRENCE_RESET`.
+- **Domain Events**:
+  - `AscentSessionInitialized`
+  - `TributeCommitted`
+  - `BoulderPushed`
+  - `ReprieveConferred`
+  - `SlipOccurred`
+  - `SummitReached`
+  - `EternalRecurrenceReset`
+  - `PushCompensated`
+
+### 1.3 Strict Domain Invariants
+1. **The Tribute Floor**: A push cannot be initiated with zero or negative tribute ($\text{Tribute} > 0$).
+2. **The Mountain Ceiling**: Altitude is strictly bounded: $0 \le \text{Altitude} \le 1{,}000{,}000$.
+3. **The Absurd Invariant of Eternal Recurrence**: Reaching $\text{Altitude} = 1{,}000{,}000$ (The Summit) immediately and irrevocably transitions the state to `SUMMIT_REACHED`, forcing an automatic cascading reset to $\text{Altitude} = 0$ (`ETERNAL_RECURRENCE_RESET`) on the subsequent state cycle. The summit cannot be held.
+4. **Deterministic Klepsydra Resolution**: For a given `(Altitude, TributeAmount, KlepsydraEntropy)`, the calculation of a Reprieve (boon of $\Xi$) vs. a Slip (altitude loss) is pure and deterministic. No ambient or unseeded system clock time is permitted inside state transitions.
+5. **No Negative Altitude**: Under no circumstance can a Slip reduce altitude below $0$.
+6. **Saga Compensability**: Every mutating command (`PushBoulder`) MUST provide an exact, mathematically reversible compensation step (`CompensatePush`) capable of restoring the precise pre-push snapshot and refunding uncommitted tributes.
+
+### 1.4 Explicit Operational Bounds (What the App Refuses to Do)
+- **Refusal of Fiat Integration**: The app strictly refuses to process, handle, or convert fiat currency. It operates exclusively on the abstract internal unit $\Xi$.
+- **Refusal of Ambient Non-Determinism**: The app strictly refuses to accept system-time-based random number generation (`Math.random()` or unseeded timestamps) inside domain logic.
+- **Refusal of Global State Coupling**: The app strictly refuses to query or depend on global cross-session leaderboards within its transactional boundary; aggregate state is strictly bounded to the local session.
+
+---
+
+## SECTION 2: ROOT AGENTS.MD & .AGENT/SKILL.MD
+
+### 2.1 AGENTS.md
+```markdown
+# AGENTS.md - Repository Guidelines & Operational Invariants
+
+## 1. Core Mandates
+- **Pure Domain Isolation**: Zero external dependencies in `src/domain/`. No HTTP, UI, or framework imports.
+- **Strict Kebab-Case**: All files and directories must follow kebab-case formatting (e.g., `boulder-ascent-session.ts`).
+- **Brand Agnostic**: Code, comments, and documentation must use generic naming without proprietary third-party branding.
+- **Idempotency & Outbox**: All state mutations must use idempotent commands and write domain events through the transactional outbox schema.
+
+## 2. Build and Verification Toolchain
+- Runtime: Node.js >= 20.0.0 (Native ESM, TypeScript >= 5.3).
+- Build: `npm run build` (runs `tsc --noEmit` and bundles `remote-entry.ts`).
+- Domain Verification: `npm run test:domain` (executes pure domain unit tests via native runner).
+- Agent Replay Verification: `npm run test:evals` (executes deterministic DNA hash auditing tests).
+- Linting: `npm run lint` (enforces zero-any and naming conventions).
+
+## 3. Invariant Enforcement Checklist
+- [ ] Aggregate mutations yield strongly typed Domain Events.
+- [ ] Every command has a concrete Saga compensation method.
+- [ ] State transitions produce deterministic SHA-256 DNA hashes.
+- [ ] Web components use Shadow DOM with `mode: "open"`.
+- [ ] No floating-point math for monetary or spatial mechanics; use scaled integers.
+```
+
+### 2.2 .agent/SKILL.md
+```markdown
+---
+name: sisyphus-ascent-engine
+description: Executes deterministic boulder ascents, tribute evaluations, and Klepsydra water-clock resolutions for Sisyphus's Ascent folly instrument.
+version: 1.0.0
+inputs:
+  session_id:
+    type: string
+    format: uuid
+    description: Target pilgrimage session identifier.
+  command_type:
+    type: string
+    enum: [INITIALIZE, COMMIT_TRIBUTE, PUSH_BOULDER, COMPENSATE]
+    description: Operation to execute against the aggregate.
+  tribute_micro_xi:
+    type: integer
+    minimum: 1
+    description: Tribute value in micro-Xi (10^-6 Xi).
+  klepsydra_entropy:
+    type: string
+    pattern: "^[0-9a-fA-F]{64}$"
+    description: 256-bit hexadecimal seed commitment.
+---
+
+# Operational Runbook: Sisyphus Ascent Engine
+
+## Step 1: Pre-Execution Guardrail Validation
+1. Verify `session_id` conforms to RFC-4122 UUID standard.
+2. Confirm `klepsydra_entropy` is a valid 64-character hexadecimal string.
+3. Validate that `tribute_micro_xi` is greater than zero and does not exceed maximum balance limits ($10^{12}$ micro-$\Xi$).
+
+## Step 2: Command Dispatch & Deterministic Execution
+1. Load aggregate state via `BoulderAscentRepositoryPort`.
+2. Map input payload to the appropriate domain command.
+3. If `command_type` is `PUSH_BOULDER`:
+   - Compute Klepsydra threshold: $T = \text{SHA256}(\text{entropy} \parallel \text{altitude} \parallel \text{tribute}) \pmod{10000}$.
+   - Determine outcome:
+     - If $T \ge 4000$: Concur `ReprieveConferred` ($+\Delta \text{Altitude}$, Boon of $\Xi$).
+     - If $T < 4000$: Concur `SlipOccurred` ($-\Delta \text{Altitude} \times \text{Fatigue}$).
+4. Compute intermediate state SHA-256 DNA Hash:
+   $$\text{DNA}_{n} = \text{SHA256}(\text{DNA}_{n-1} \parallel \text{StepIndex} \parallel \text{Command} \parallel \text{OutputState})$$
+5. Emit `ExecutionFrame` and commit domain events to transactional outbox.
+
+## Step 3: Failure Fallback & Compensation Routine
+- If any downstream adapter throws an unrecoverable failure:
+  1. Trigger `CompensatePush` with the prior state snapshot.
+  2. Emit `PushCompensated` event.
+  3. Revert staged outbox records.
+  4. Return RFC 7807 problem detail response with HTTP 500 status.
+```
+
+---
+
+## SECTION 3: ARCHITECTURE DECISION RECORD (ADR)
+
+### `docs/adr/0001-aggregate-boundary.md`
+```markdown
+# ADR 0001: Aggregate Boundary, Outbox Pattern, and Sandboxed Klepsydra Isolation
+
+## Status
+Accepted
+
+## Context
+The "Sisyphus's Ascent" gamified folly instrument requires an uncompromising guarantee of state consistency, absolute auditability of stochastic outcomes, and runtime federation into host workspaces. The core game loop involves offering tribute ($\Xi$) to push a boulder up a hill, where outcomes are determined by the Klepsydra Engine. High-frequency interactions, prospective network disconnects, and potential distributed state drift require a bulletproof architecture.
+
+## Decision Drivers
+1. **Mathematical Determinism**: Out-of-band non-determinism in outcome generation causes irreproducible customer disputes.
+2. **Atomic Auditability**: Every state progression and AI agent decision must be permanently verifiable using deterministic hashing.
+3. **Host Workspace Embedding**: The frontend UI must run isolated in external micro-frontend shells without CSS collisions or state bleeding.
+4. **Resilient Failure Recovery**: Mutating commands must support distributed Saga compensations without multi-phase database locks.
+
+## Considered Options
+- **Option 1**: Monolithic UI component with direct WebSockets to an ephemeral Node.js gaming server with an in-memory database.
+- **Option 2**: Distributed microservices using event sourcing over Apache Kafka with decentralized client state.
+- **Option 3**: Hexagonal Domain-Driven Design with a single Aggregate Root (`BoulderAscentSession`), local Transactional Outbox staging, sandboxed deterministic math kernel, and Dual-Surface Canvas Federation.
+
+## Decision Outcome
+Chosen Option: **Option 3**.
+
+### Justification:
+- **Single Aggregate Root (`BoulderAscentSession`)**: Encapsulates all invariants (altitude clamping, tribute verification, and eternal recurrence logic) in a single transactional boundary, eliminating race conditions.
+- **Transactional Outbox Contract**: State persistence and domain event dispatching occur within a single atomic commit, eliminating dual-write vulnerabilities.
+- **In-Process Kernel Isolation**: The Klepsydra evaluation algorithm is isolated as a pure mathematical module, compile-ready for WebAssembly (Wasm) targets via Extism/Wazero interfaces.
+- **DNA Execution Framing**: Every state mutation is cryptographically bound using SHA-256 hash chains, enabling time-travel auditing and tamper-proof verification.
+
+## Consequences
+
+### Positive
+- Zero external dependencies within the business domain core.
+- Complete auditability through linear execution frame chains.
+- Federated mounting via Web Components and Shadow DOM protects visual presentation from host styling contamination.
+- Built-in compensation endpoints allow integration into distributed Saga workflows.
+
+### Negative
+- Integer fixed-point math must be maintained consistently across the boundary to prevent floating-point divergence.
+- Increased upfront boilerplate for outbox staging and execution frame persistence.
+```
+
+---
+
+## SECTION 4: API & TOOL CONTRACTS
+
+### 4.1 openapi.json
+```json
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Sisyphus Ascent Folly Instrument API",
+    "version": "1.0.0",
+    "description": "Deterministic domain API for the Sisyphus Ascent hill-climb engine and Klepsydra water-clock mechanics."
+  },
+  "paths": {
+    "/v1/ascent/session": {
+      "post": {
+        "summary": "Initialize a new ascent pilgrimage session",
+        "operationId": "initializeSession",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InitializeSessionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Ascent session successfully initialized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AscentSessionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid initialization parameters",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ascent/push": {
+      "post": {
+        "summary": "Offer tribute and push the boulder",
+        "operationId": "pushBoulder",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushBoulderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Boulder pushed successfully; outcome evaluated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AscentSessionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Push command rejected due to invariant violation",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Concurrency conflict or uncompensated state error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ascent/compensate": {
+      "post": {
+        "summary": "Compensate an invalid or orphaned push action",
+        "operationId": "compensatePush",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompensatePushRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saga compensation executed successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AscentSessionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid compensation payload",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "InitializeSessionRequest": {
+        "type": "object",
+        "required": ["pilgrim_id", "initial_tribute_balance_micro_xi"],
+        "properties": {
+          "pilgrim_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "initial_tribute_balance_micro_xi": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "PushBoulderRequest": {
+        "type": "object",
+        "required": ["session_id", "tribute_micro_xi", "klepsydra_entropy"],
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tribute_micro_xi": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "klepsydra_entropy": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$"
+          }
+        }
+      },
+      "CompensatePushRequest": {
+        "type": "object",
+        "required": ["session_id", "original_idempotency_key", "reason"],
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "original_idempotency_key": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "AscentSessionResponse": {
+        "type": "object",
+        "required": [
+          "session_id",
+          "altitude_mm",
+          "tribute_balance_micro_xi",
+          "phase",
+          "push_count",
+          "dna_hash"
+        ],
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "altitude_mm": {
+            "type": "integer"
+          },
+          "tribute_balance_micro_xi": {
+            "type": "integer"
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "IDLE",
+              "TRIBUTE_STAGED",
+              "PUSH_IN_PROGRESS",
+              "REPRIEVE_CONFERRED",
+              "SLIP_OCCURRED",
+              "SUMMIT_REACHED",
+              "ETERNAL_RECURRENCE_RESET"
+            ]
+          },
+          "push_count": {
+            "type": "integer"
+          },
+          "dna_hash": {
+            "type": "string"
+          }
+        }
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "required": ["type", "title", "status", "detail", "instance"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+### 4.2 mcp.json
+```json
+{
+  "mcpVersion": "1.0.0",
+  "tools": [
+    {
+      "name": "start_ascent_session",
+      "description": "Initializes a brand-new Sisyphus boulder ascent session with a given initial tribute balance of Xi.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pilgrim_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Unique identifier of the player or pilgrim entity."
+          },
+          "initial_tribute_balance_micro_xi": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Initial reserve balance of micro-Xi (10^-6 Xi)."
+          }
+        },
+        "required": ["pilgrim_id", "initial_tribute_balance_micro_xi"]
+      }
+    },
+    {
+      "name": "offer_tribute_and_push",
+      "description": "Commits a tribute of Xi and exerts physical push force against the boulder, evaluating the Klepsydra Engine for reprieve or slip outcomes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Target ascent session ID."
+          },
+          "tribute_micro_xi": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Amount of Xi pledged for this push attempt."
+          },
+          "klepsydra_entropy": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "description": "Cryptographic 256-bit hexadecimal entropy value commit."
+          }
+        },
+        "required": ["session_id", "tribute_micro_xi", "klepsydra_entropy"]
+      }
+    },
+    {
+      "name": "query_ascent_state",
+      "description": "Queries the real-time altitude, phase, push count, and latest cryptographic DNA hash of an active session.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Target ascent session ID."
+          }
+        },
+        "required": ["session_id"]
+      }
+    },
+    {
+      "name": "compensate_failed_push",
+      "description": "Rolls back an orphaned or failed push action to maintain distributed saga consistency.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Target ascent session ID."
+          },
+          "original_idempotency_key": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The idempotency key of the command being rolled back."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Operational justification for compensation."
+          }
+        },
+        "required": ["session_id", "original_idempotency_key", "reason"]
+      }
+    }
+  ]
+}
+```
+
+---
+
+## SECTION 5: PURE DOMAIN CORE (TYPESCRIPT)
+
+### 5.1 Value Objects, Domain Events & Outbox Contracts (`src/domain/`)
+
+```typescript
+// src/domain/models/value-objects.ts
+
+export class SessionId {
+  private static readonly UUID_REGEX =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+  public readonly value: string;
+
+  constructor(value: string) {
+    if (!SessionId.UUID_REGEX.test(value)) {
+      throw new Error(`Invalid SessionId format: ${value}`);
+    }
+    this.value = value.toLowerCase();
+  }
+
+  public equals(other: SessionId): boolean {
+    return this.value === other.value;
+  }
+}
+
+export class TributeAmount {
+  public static readonly MICRO_UNITS_PER_XI = 1_000_000n;
+  public readonly microXi: bigint;
+
+  constructor(microXi: bigint) {
+    if (microXi < 0n) {
+      throw new Error(`TributeAmount cannot be negative. Provided: ${microXi}`);
+    }
+    this.microXi = microXi;
+  }
+
+  public static fromXi(xi: number): TributeAmount {
+    if (xi < 0 || !Number.isFinite(xi)) {
+      throw new Error(`Invalid Xi value: ${xi}`);
+    }
+    const scaled = BigInt(Math.round(xi * 1_000_000));
+    return new TributeAmount(scaled);
+  }
+
+  public add(other: TributeAmount): TributeAmount {
+    return new TributeAmount(this.microXi + other.microXi);
+  }
+
+  public subtract(other: TributeAmount): TributeAmount {
+    if (other.microXi > this.microXi) {
+      throw new Error("Insufficient tribute balance for subtraction.");
+    }
+    return new TributeAmount(this.microXi - other.microXi);
+  }
+
+  public isGreaterThan(other: TributeAmount): boolean {
+    return this.microXi > other.microXi;
+  }
+
+  public toScaledNumber(): number {
+    return Number(this.microXi) / 1_000_000;
+  }
+}
+
+export class Altitude {
+  public static readonly MIN_MILLIMETERS = 0n;
+  public static readonly SUMMIT_MILLIMETERS = 1_000_000n; // 1,000.000 meters
+
+  public readonly millimeters: bigint;
+
+  constructor(millimeters: bigint) {
+    if (millimeters < Altitude.MIN_MILLIMETERS) {
+      throw new Error(`Altitude cannot drop below zero. Received: ${millimeters}`);
+    }
+    if (millimeters > Altitude.SUMMIT_MILLIMETERS) {
+      throw new Error(`Altitude cannot exceed summit bound. Received: ${millimeters}`);
+    }
+    this.millimeters = millimeters;
+  }
+
+  public static zero(): Altitude {
+    return new Altitude(0n);
+  }
+
+  public isSummit(): boolean {
+    return this.millimeters === Altitude.SUMMIT_MILLIMETERS;
+  }
+
+  public add(deltaMillimeters: bigint): Altitude {
+    const next = this.millimeters + deltaMillimeters;
+    if (next > Altitude.SUMMIT_MILLIMETERS) {
+      return new Altitude(Altitude.SUMMIT_MILLIMETERS);
+    }
+    return new Altitude(next);
+  }
+
+  public subtract(deltaMillimeters: bigint): Altitude {
+    if (deltaMillimeters >= this.millimeters) {
+      return new Altitude(0n);
+    }
+    return new Altitude(this.millimeters - deltaMillimeters);
+  }
+}
+
+export class KlepsydraEntropy {
+  private static readonly HEX_64_REGEX = /^[0-9a-fA-F]{64}$/;
+  public readonly hexSeed: string;
+
+  constructor(hexSeed: string) {
+    if (!KlepsydraEntropy.HEX_64_REGEX.test(hexSeed)) {
+      throw new Error("KlepsydraEntropy must be a 64-character hexadecimal SHA-256 string.");
+    }
+    this.hexSeed = hexSeed.toLowerCase();
+  }
+}
+
+export type AscentPhase =
+  | "IDLE"
+  | "TRIBUTE_STAGED"
+  | "PUSH_IN_PROGRESS"
+  | "REPRIEVE_CONFERRED"
+  | "SLIP_OCCURRED"
+  | "SUMMIT_REACHED"
+  | "ETERNAL_RECURRENCE_RESET";
+
+export interface DomainEvent {
+  readonly eventId: string;
+  readonly aggregateId: string;
+  readonly eventType: string;
+  readonly occurredAt: string;
+  readonly payload: Record<string, unknown>;
+}
+
+export interface OutboxMessage {
+  readonly messageId: string;
+  readonly aggregateType: string;
+  readonly aggregateId: string;
+  readonly eventType: string;
+  readonly payload: string;
+  readonly stagedAt: string;
+  readonly publishedAt: string | null;
+}
+```
+
+```typescript
+// src/domain/events/ascent-events.ts
+
+import { DomainEvent } from "../models/value-objects.js";
+
+export class AscentSessionInitialized implements DomainEvent {
+  public readonly eventId: string;
+  public readonly aggregateId: string;
+  public readonly eventType = "AscentSessionInitialized";
+  public readonly occurredAt: string;
+  public readonly payload: {
+    pilgrimId: string;
+    initialBalanceMicroXi: string;
+  };
+
+  constructor(eventId: string, sessionId: string, pilgrimId: string, initialBalanceMicroXi: bigint) {
+    this.eventId = eventId;
+    this.aggregateId = sessionId;
+    this.occurredAt = new Date().toISOString();
+    this.payload = {
+      pilgrimId,
+      initialBalanceMicroXi: initialBalanceMicroXi.toString(),
+    };
+  }
+}
+
+export class BoulderPushed implements DomainEvent {
+  public readonly eventId: string;
+  public readonly aggregateId: string;
+  public readonly eventType = "BoulderPushed";
+  public readonly occurredAt: string;
+  public readonly payload: {
+    pushIndex: number;
+    tributeMicroXi: string;
+    entropyCommit: string;
+  };
+
+  constructor(eventId: string, sessionId: string, pushIndex: number, tributeMicroXi: bigint, entropyCommit: string) {
+    this.eventId = eventId;
+    this.aggregateId = sessionId;
+    this.occurredAt = new Date().toISOString();
+    this.payload = {
+      pushIndex,
+      tributeMicroXi: tributeMicroXi.toString(),
+      entropyCommit,
+    };
+  }
+}
+
+export class ReprieveConferred implements DomainEvent {
+  public readonly eventId: string;
+  public readonly aggregateId: string;
+  public readonly eventType = "ReprieveConferred";
+  public readonly occurredAt: string;
+  public readonly payload: {
+    altitudeGainedMm: string;
+    boonMicroXi: string;
+    newAltitudeMm: string;
+    newBalanceMicroXi: string;
+  };
+
+  constructor(
+    eventId: string,
+    sessionId: string,
+    altitudeGainedMm: bigint,
+    boonMicroXi: bigint,
+    newAltitudeMm: bigint,
+    newBalanceMicroXi: bigint
+  ) {
+    this.eventId = eventId;
+    this.aggregateId = sessionId;
+    this.occurredAt = new Date().toISOString();
+    this.payload = {
+      altitudeGainedMm: altitudeGainedMm.toString(),
+      boonMicroXi: boonMicroXi.toString(),
+      newAltitudeMm: newAltitudeMm.toString(),
+      newBalanceMicroXi: newBalanceMicroXi.toString(),
+    };
+  }
+}
+
+export class SlipOccurred implements DomainEvent {
+  public readonly eventId: string;
+  public readonly aggregateId: string;
+  public readonly eventType = "SlipOccurred";
+  public readonly occurredAt: string;
+  public readonly payload: {
+    altitudeLostMm: string;
+    newAltitudeMm: string;
+    tributeForfeitedMicroXi: string;
+  };
+
+  constructor(
+    eventId: string,
+    sessionId: string,
+    altitudeLostMm: bigint,
+    newAltitudeMm: bigint,
+    tributeForfeitedMicroXi: bigint
+  ) {
+    this.eventId = eventId;
+    this.aggregateId = sessionId;
+    this.occurredAt = new Date().toISOString();
+    this.payload = {
+      altitudeLostMm: altitudeLostMm.toString(),
+      newAltitudeMm: newAltitudeMm.toString(),
+      tributeForfeitedMicroXi: tributeForfeitedMicroXi.toString(),
+    };
+  }
+}
+
+export class SummitReached implements DomainEvent {
+  public readonly eventId: string;
+  public readonly aggregateId: string;
+  public readonly eventType = "SummitReached";
+  public readonly occurredAt: string;
+  public readonly payload: {
+    totalPushes: number;
+    finalAltitudeMm: string;
+  };
+
+  constructor(eventId: string, sessionId: string, totalPushes: number, finalAltitudeMm: bigint) {
+    this.eventId = eventId;
+    this.aggregateId = sessionId;
+    this.occurredAt = new Date().toISOString();
+    this.payload = {
+      totalPushes,
+      finalAltitudeMm: finalAltitudeMm.toString(),
+    };
+  }
+}
+
+export class EternalRecurrenceReset implements DomainEvent {
+  public readonly eventId: string;
+  public readonly aggregateId: string;
+  public readonly eventType = "EternalRecurrenceReset";
+  public readonly occurredAt: string;
+  public readonly payload: {
+    reason: string;
+    resetAltitudeMm: string;
+  };
+
+  constructor(eventId: string, sessionId: string) {
+    this.eventId = eventId;
+    this.aggregateId = sessionId;
+    this.occurredAt = new Date().toISOString();
+    this.payload = {
+      reason: "The boulder has rolled down to the plain. Sisyphus descends.",
+      resetAltitudeMm: "0",
+    };
+  }
+}
+
+export class PushCompensated implements DomainEvent {
+  public readonly eventId: string;
+  public readonly aggregateId: string;
+  public readonly eventType = "PushCompensated";
+  public readonly occurredAt: string;
+  public readonly payload: {
+    originalIdempotencyKey: string;
+    refundedMicroXi: string;
+    restoredAltitudeMm: string;
+    reason: string;
+  };
+
+  constructor(
+    eventId: string,
+    sessionId: string,
+    originalIdempotencyKey: string,
+    refundedMicroXi: bigint,
+    restoredAltitudeMm: bigint,
+    reason: string
+  ) {
+    this.eventId = eventId;
+    this.aggregateId = sessionId;
+    this.occurredAt = new Date().toISOString();
+    this.payload = {
+      originalIdempotencyKey,
+      refundedMicroXi: refundedMicroXi.toString(),
+      restoredAltitudeMm: restoredAltitudeMm.toString(),
+      reason,
+    };
+  }
+}
+```
+
+```typescript
+// src/domain/models/boulder-ascent-session.ts
+
+import {
+  SessionId,
+  TributeAmount,
+  Altitude,
+  KlepsydraEntropy,
+  AscentPhase,
+  DomainEvent,
+  OutboxMessage,
+} from "./value-objects.js";
+import {
+  AscentSessionInitialized,
+  BoulderPushed,
+  ReprieveConferred,
+  SlipOccurred,
+  SummitReached,
+  EternalRecurrenceReset,
+  PushCompensated,
+} from "../events/ascent-events.js";
+
+export interface AscentSnapshot {
+  sessionId: string;
+  pilgrimId: string;
+  altitudeMm: string;
+  balanceMicroXi: string;
+  phase: AscentPhase;
+  pushCount: number;
+}
+
+export class BoulderAscentSession {
+  private readonly _sessionId: SessionId;
+  private readonly _pilgrimId: string;
+  private _altitude: Altitude;
+  private _tributeBalance: TributeAmount;
+  private _phase: AscentPhase;
+  private _pushCount: number;
+  private readonly _uncommittedEvents: DomainEvent[] = [];
+  private readonly _outboxBuffer: OutboxMessage[] = [];
+
+  // Snapshot memory for saga rollback
+  private _priorSnapshot: AscentSnapshot | null = null;
+
+  private constructor(
+    sessionId: SessionId,
+    pilgrimId: string,
+    initialAltitude: Altitude,
+    initialBalance: TributeAmount,
+    phase: AscentPhase,
+    pushCount: number
+  ) {
+    this._sessionId = sessionId;
+    this._pilgrimId = pilgrimId;
+    this._altitude = initialAltitude;
+    this._tributeBalance = initialBalance;
+    this._phase = phase;
+    this._pushCount = pushCount;
+  }
+
+  public static initialize(
+    eventIdFactory: () => string,
+    sessionIdStr: string,
+    pilgrimId: string,
+    initialMicroXi: bigint
+  ): BoulderAscentSession {
+    const sessionId = new SessionId(sessionIdStr);
+    const initialBalance = new TributeAmount(initialMicroXi);
+    const initialAltitude = Altitude.zero();
+
+    const session = new BoulderAscentSession(
+      sessionId,
+      pilgrimId,
+      initialAltitude,
+      initialBalance,
+      "IDLE",
+      0
+    );
+
+    const initEvent = new AscentSessionInitialized(
+      eventIdFactory(),
+      session._sessionId.value,
+      pilgrimId,
+      initialMicroXi
+    );
+
+    session.recordEvent(initEvent);
+    return session;
+  }
+
+  public static rehydrate(snapshot: AscentSnapshot): BoulderAscentSession {
+    return new BoulderAscentSession(
+      new SessionId(snapshot.sessionId),
+      snapshot.pilgrimId,
+      new Altitude(BigInt(snapshot.altitudeMm)),
+      new TributeAmount(BigInt(snapshot.balanceMicroXi)),
+      snapshot.phase,
+      snapshot.pushCount
+    );
+  }
+
+  public pushBoulder(
+    eventIdFactory: () => string,
+    tribute: TributeAmount,
+    entropy: KlepsydraEntropy
+  ): void {
+    if (this._phase === "SUMMIT_REACHED") {
+      this.triggerEternalRecurrence(eventIdFactory);
+      return;
+    }
+
+    if (tribute.microXi <= 0n) {
+      throw new Error("Violation: Sisyphus cannot push without offering positive tribute.");
+    }
+
+    if (this._tributeBalance.microXi < tribute.microXi) {
+      throw new Error("Violation: Insufficient tribute balance.");
+    }
+
+    // Take snapshot for compensating transactions
+    this.captureSnapshot();
+
+    // Deduct tribute
+    this._tributeBalance = this._tributeBalance.subtract(tribute);
+    this._pushCount += 1;
+    this._phase = "PUSH_IN_PROGRESS";
+
+    const pushedEvent = new BoulderPushed(
+      eventIdFactory(),
+      this._sessionId.value,
+      this._pushCount,
+      tribute.microXi,
+      entropy.hexSeed
+    );
+    this.recordEvent(pushedEvent);
+
+    // Resolve Klepsydra deterministic mechanics
+    this.resolveKlepsydra(eventIdFactory, tribute, entropy);
+  }
+
+  private resolveKlepsydra(
+    eventIdFactory: () => string,
+    tribute: TributeAmount,
+    entropy: KlepsydraEntropy
+  ): void {
+    // Klepsydra deterministic math: extract entropy bytes
+    const seedSlice = entropy.hexSeed.slice(0, 8);
+    const parsedEntropyInt = parseInt(seedSlice, 16);
+    const normalizedMod = parsedEntropyInt % 10_000;
+
+    // Difficulty curve increases with altitude
+    // Base reprieve threshold: 4500 (45%). Higher altitude requires higher threshold.
+    const altitudeRatio = Number(this._altitude.millimeters) / Number(Altitude.SUMMIT_MILLIMETERS);
+    const dynamicThreshold = 4500 + Math.floor(altitudeRatio * 3500); // 45% down to 20% success
+
+    const isReprieve = normalizedMod >= dynamicThreshold;
+
+    if (isReprieve) {
+      // Reprieve: surge altitude forward, receive reward multiplier on tribute
+      const baseGainMm = 50_000n; // 50 meters
+      const tributeBonusMm = tribute.microXi / 100n;
+      const altitudeGained = baseGainMm + tributeBonusMm;
+      this._altitude = this._altitude.add(altitudeGained);
+
+      // Boon reward: 1.5x microXi returned
+      const boonGain = new TributeAmount((tribute.microXi * 15n) / 10n);
+      this._tributeBalance = this._tributeBalance.add(boonGain);
+      this._phase = "REPRIEVE_CONFERRED";
+
+      const reprieveEvent = new ReprieveConferred(
+        eventIdFactory(),
+        this._sessionId.value,
+        altitudeGained,
+        boonGain.microXi,
+        this._altitude.millimeters,
+        this._tributeBalance.microXi
+      );
+      this.recordEvent(reprieveEvent);
+
+      if (this._altitude.isSummit()) {
+        this._phase = "SUMMIT_REACHED";
+        const summitEvent = new SummitReached(
+          eventIdFactory(),
+          this._sessionId.value,
+          this._pushCount,
+          this._altitude.millimeters
+        );
+        this.recordEvent(summitEvent);
+      }
+    } else {
+      // Slip occurred: boulder slides backwards proportional to altitude
+      const slipFactorNumerator = 25n; // 25% of current altitude lost
+      const altitudeLost = (this._altitude.millimeters * slipFactorNumerator) / 100n;
+      this._altitude = this._altitude.subtract(altitudeLost);
+      this._phase = "SLIP_OCCURRED";
+
+      const slipEvent = new SlipOccurred(
+        eventIdFactory(),
+        this._sessionId.value,
+        altitudeLost,
+        this._altitude.millimeters,
+        tribute.microXi
+      );
+      this.recordEvent(slipEvent);
+    }
+  }
+
+  public triggerEternalRecurrence(eventIdFactory: () => string): void {
+    if (this._phase !== "SUMMIT_REACHED") {
+      throw new Error("Violation: Eternal recurrence can only trigger once summit is attained.");
+    }
+    this._altitude = Altitude.zero();
+    this._phase = "ETERNAL_RECURRENCE_RESET";
+
+    const resetEvent = new EternalRecurrenceReset(eventIdFactory(), this._sessionId.value);
+    this.recordEvent(resetEvent);
+  }
+
+  public compensatePush(
+    eventIdFactory: () => string,
+    originalIdempotencyKey: string,
+    reason: string
+  ): void {
+    if (!this._priorSnapshot) {
+      throw new Error("Violation: No reversible push snapshot exists to compensate.");
+    }
+
+    const refundedMicroXi =
+      BigInt(this._priorSnapshot.balanceMicroXi) - this._tributeBalance.microXi;
+    const restoredAltitude = BigInt(this._priorSnapshot.altitudeMm);
+
+    this._altitude = new Altitude(restoredAltitude);
+    this._tributeBalance = new TributeAmount(BigInt(this._priorSnapshot.balanceMicroXi));
+    this._phase = this._priorSnapshot.phase;
+    this._pushCount = this._priorSnapshot.pushCount;
+
+    const compensationEvent = new PushCompensated(
+      eventIdFactory(),
+      this._sessionId.value,
+      originalIdempotencyKey,
+      refundedMicroXi > 0n ? refundedMicroXi : 0n,
+      restoredAltitude,
+      reason
+    );
+
+    this.recordEvent(compensationEvent);
+    this._priorSnapshot = null;
+  }
+
+  private captureSnapshot(): void {
+    this._priorSnapshot = {
+      sessionId: this._sessionId.value,
+      pilgrimId: this._pilgrimId,
+      altitudeMm: this._altitude.millimeters.toString(),
+      balanceMicroXi: this._tributeBalance.microXi.toString(),
+      phase: this._phase,
+      pushCount: this._pushCount,
+    };
+  }
+
+  private recordEvent(event: DomainEvent): void {
+    this._uncommittedEvents.push(event);
+    const outboxMsg: OutboxMessage = {
+      messageId: event.eventId,
+      aggregateType: "BoulderAscentSession",
+      aggregateId: this._sessionId.value,
+      eventType: event.eventType,
+      payload: JSON.stringify(event.payload),
+      stagedAt: event.occurredAt,
+      publishedAt: null,
+    };
+    this._outboxBuffer.push(outboxMsg);
+  }
+
+  public getUncommittedEvents(): readonly DomainEvent[] {
+    return [...this._uncommittedEvents];
+  }
+
+  public getOutboxBuffer(): readonly OutboxMessage[] {
+    return [...this._outboxBuffer];
+  }
+
+  public clearUncommittedEvents(): void {
+    this._uncommittedEvents.length = 0;
+  }
+
+  public clearOutboxBuffer(): void {
+    this._outboxBuffer.length = 0;
+  }
+
+  public getSnapshot(): AscentSnapshot {
+    return {
+      sessionId: this._sessionId.value,
+      pilgrimId: this._pilgrimId,
+      altitudeMm: this._altitude.millimeters.toString(),
+      balanceMicroXi: this._tributeBalance.microXi.toString(),
+      phase: this._phase,
+      pushCount: this._pushCount,
+    };
+  }
+
+  public get sessionId(): SessionId {
+    return this._sessionId;
+  }
+  public get altitude(): Altitude {
+    return this._altitude;
+  }
+  public get tributeBalance(): TributeAmount {
+    return this._tributeBalance;
+  }
+  public get phase(): AscentPhase {
+    return this._phase;
+  }
+  public get pushCount(): number {
+    return this._pushCount;
+  }
+}
+```
+
+```typescript
+// src/domain/ports/ascent-ports.ts
+
+import { BoulderAscentSession } from "../models/boulder-ascent-session.js";
+
+export interface BoulderAscentRepositoryPort {
+  load(sessionId: string): Promise<BoulderAscentSession | null>;
+  save(session: BoulderAscentSession): Promise<void>;
+}
+
+export interface CompensatableCommand<TResult> {
+  execute(): Promise<TResult>;
+  compensate(reason: string): Promise<void>;
+}
+
+export interface SagaStepResult<T> {
+  success: boolean;
+  data?: T;
+  error?: string;
+  compensatingKey?: string;
+}
+```
+
+---
+
+## SECTION 6: AGENT BRIDGE & DNA EXECUTION FRAME ENGINE
+
+```typescript
+// src/application/agent-bridge/ascent-agent-bridge.ts
+
+import { createHash } from "node:crypto";
+import {
+  BoulderAscentSession,
+  AscentSnapshot,
+} from "../../domain/models/boulder-ascent-session.js";
+import {
+  TributeAmount,
+  KlepsydraEntropy,
+} from "../../domain/models/value-objects.js";
+import { BoulderAscentRepositoryPort } from "../../domain/ports/ascent-ports.js";
+
+export interface ExecutionFrame {
+  readonly stepIndex: number;
+  readonly persona: string;
+  readonly toolAction: string;
+  readonly inputPayload: Record<string, unknown>;
+  readonly outputResult: Record<string, unknown>;
+  readonly costCredits: number;
+  readonly previousDnaHash: string;
+  readonly dnaHash: string;
+  readonly timestamp: string;
+}
+
+export class AscentAgentBridge {
+  private readonly _repository: BoulderAscentRepositoryPort;
+  private readonly _idFactory: () => string;
+  private readonly _executionLog: ExecutionFrame[] = [];
+  private _latestDnaHash: string = "0000000000000000000000000000000000000000000000000000000000000000";
+
+  constructor(repository: BoulderAscentRepositoryPort, idFactory: () => string) {
+    this._repository = repository;
+    this._idFactory = idFactory;
+  }
+
+  public async executePushCommand(
+    sessionIdStr: string,
+    tributeXiFloat: number,
+    entropyHex: string,
+    idempotencyKey: string
+  ): Promise<{ snapshot: AscentSnapshot; frame: ExecutionFrame }> {
+    const session = await this._repository.load(sessionIdStr);
+    if (!session) {
+      throw new Error(`Ascent session not found: ${sessionIdStr}`);
+    }
+
+    const tribute = TributeAmount.fromXi(tributeXiFloat);
+    const entropy = new KlepsydraEntropy(entropyHex);
+
+    session.pushBoulder(this._idFactory, tribute, entropy);
+    await this._repository.save(session);
+
+    const snapshot = session.getSnapshot();
+    const frame = this.appendExecutionFrame(
+      "PILGRIM_PHILOSOPHER_AGENT",
+      "offer_tribute_and_push",
+      { sessionId: sessionIdStr, tributeXiFloat, entropyHex, idempotencyKey },
+      snapshot as unknown as Record<string, unknown>,
+      10 // 10 CostCredits per deterministic push
+    );
+
+    return { snapshot, frame };
+  }
+
+  public async executeCompensateCommand(
+    sessionIdStr: string,
+    originalIdempotencyKey: string,
+    reason: string
+  ): Promise<{ snapshot: AscentSnapshot; frame: ExecutionFrame }> {
+    const session = await this._repository.load(sessionIdStr);
+    if (!session) {
+      throw new Error(`Ascent session not found: ${sessionIdStr}`);
+    }
+
+    session.compensatePush(this._idFactory, originalIdempotencyKey, reason);
+    await this._repository.save(session);
+
+    const snapshot = session.getSnapshot();
+    const frame = this.appendExecutionFrame(
+      "SAGA_GUARDIAN_AGENT",
+      "compensate_failed_push",
+      { sessionId: sessionIdStr, originalIdempotencyKey, reason },
+      snapshot as unknown as Record<string, unknown>,
+      5 // 5 CostCredits for rollback
+    );
+
+    return { snapshot, frame };
+  }
+
+  private appendExecutionFrame(
+    persona: string,
+    toolAction: string,
+    inputPayload: Record<string, unknown>,
+    outputResult: Record<string, unknown>,
+    costCredits: number
+  ): ExecutionFrame {
+    const stepIndex = this._executionLog.length;
+    const previousDnaHash = this._latestDnaHash;
+    const timestamp = new Date().toISOString();
+
+    const canonicalInput = this.canonicalStringify(inputPayload);
+    const canonicalOutput = this.canonicalStringify(outputResult);
+
+    const hashMaterial = `${previousDnaHash}:${stepIndex}:${persona}:${toolAction}:${canonicalInput}:${canonicalOutput}:${costCredits}:${timestamp}`;
+    const dnaHash = createHash("sha256").update(hashMaterial).digest("hex");
+
+    const frame: ExecutionFrame = {
+      stepIndex,
+      persona,
+      toolAction,
+      inputPayload,
+      outputResult,
+      costCredits,
+      previousDnaHash,
+      dnaHash,
+      timestamp,
+    };
+
+    this._executionLog.push(frame);
+    this._latestDnaHash = dnaHash;
+    return frame;
+  }
+
+  public verifyIntegrityChain(): boolean {
+    let expectedPreviousHash = "0000000000000000000000000000000000000000000000000000000000000000";
+
+    for (const frame of this._executionLog) {
+      if (frame.previousDnaHash !== expectedPreviousHash) {
+        return false;
+      }
+
+      const canonicalInput = this.canonicalStringify(frame.inputPayload);
+      const canonicalOutput = this.canonicalStringify(frame.outputResult);
+      const hashMaterial = `${frame.previousDnaHash}:${frame.stepIndex}:${frame.persona}:${frame.toolAction}:${canonicalInput}:${canonicalOutput}:${frame.costCredits}:${frame.timestamp}`;
+      const recomputedHash = createHash("sha256").update(hashMaterial).digest("hex");
+
+      if (recomputedHash !== frame.dnaHash) {
+        return false;
+      }
+
+      expectedPreviousHash = frame.dnaHash;
+    }
+
+    return true;
+  }
+
+  public replayToStep(targetStepIndex: number): AscentSnapshot {
+    if (targetStepIndex < 0 || targetStepIndex >= this._executionLog.length) {
+      throw new Error(`Target step index out of bounds: ${targetStepIndex}`);
+    }
+
+    const targetFrame = this._executionLog[targetStepIndex];
+    return targetFrame.outputResult as unknown as AscentSnapshot;
+  }
+
+  public getExecutionLog(): readonly ExecutionFrame[] {
+    return [...this._executionLog];
+  }
+
+  public getLatestDnaHash(): string {
+    return this._latestDnaHash;
+  }
+
+  private canonicalStringify(obj: Record<string, unknown>): string {
+    const keys = Object.keys(obj).sort();
+    const sortedObj: Record<string, unknown> = {};
+    for (const key of keys) {
+      sortedObj[key] = obj[key];
+    }
+    return JSON.stringify(sortedObj);
+  }
+}
+```
+
+---
+
+## SECTION 7: FEDERATED REMOTE ENTRYPOINT (`remote-entry.ts`)
+
+```typescript
+// src/presentation/remote-entry.ts
+
+export interface WindowBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  zIndex: number;
+}
+
+export interface AscentAppContext {
+  sessionId: string;
+  pilgrimId: string;
+  initialBalanceMicroXi: number;
+  apiBaseUrl: string;
+}
+
+export interface FederatedMicroApp<TContext extends Record<string, unknown>> {
+  mount(container: HTMLElement, context: TContext, bounds?: WindowBounds): Promise<void> | void;
+  unmount(container: HTMLElement): Promise<void> | void;
+  update?(contextPatch: Partial<TContext>, boundsPatch?: Partial<WindowBounds>): Promise<void> | void;
+}
+
+class SisyphusAscentFederatedApp implements FederatedMicroApp<AscentAppContext> {
+  private _shadowRoot: ShadowRoot | null = null;
+  private _container: HTMLElement | null = null;
+  private _context: AscentAppContext | null = null;
+  private _altitudeMm: number = 0;
+  private _balanceMicroXi: number = 0;
+  private _phase: string = "IDLE";
+  private _pushCount: number = 0;
+  private _isPushing: boolean = false;
+
+  public async mount(
+    container: HTMLElement,
+    context: AscentAppContext,
+    bounds?: WindowBounds
+  ): Promise<void> {
+    this._container = container;
+    this._context = context;
+    this._balanceMicroXi = context.initialBalanceMicroXi;
+
+    this._shadowRoot = container.attachShadow({ mode: "open" });
+    this.renderInitialStructure();
+    this.applyBounds(bounds);
+    this.bindEvents();
+  }
+
+  public async unmount(container: HTMLElement): Promise<void> {
+    if (this._shadowRoot) {
+      this._shadowRoot.innerHTML = "";
+    }
+    this._container = null;
+    this._shadowRoot = null;
+    this._context = null;
+  }
+
+  public update(
+    contextPatch: Partial<AscentAppContext>,
+    boundsPatch?: Partial<WindowBounds>
+  ): void {
+    if (this._context && contextPatch) {
+      this._context = { ...this._context, ...contextPatch };
+      if (contextPatch.initialBalanceMicroXi !== undefined) {
+        this._balanceMicroXi = contextPatch.initialBalanceMicroXi;
+      }
+    }
+    if (boundsPatch) {
+      this.applyBounds(boundsPatch);
+    }
+    this.refreshView();
+  }
+
+  private applyBounds(bounds?: Partial<WindowBounds>): void {
+    if (!this._container || !bounds) return;
+    if (bounds.width !== undefined) this._container.style.width = `${bounds.width}px`;
+    if (bounds.height !== undefined) this._container.style.height = `${bounds.height}px`;
+    if (bounds.x !== undefined) this._container.style.left = `${bounds.x}px`;
+    if (bounds.y !== undefined) this._container.style.top = `${bounds.y}px`;
+    if (bounds.zIndex !== undefined) this._container.style.zIndex = `${bounds.zIndex}`;
+  }
+
+  private renderInitialStructure(): void {
+    if (!this._shadowRoot) return;
+
+    const style = document.createElement("style");
+    style.textContent = `
+      :host {
+        display: block;
+        box-sizing: border-box;
+        width: 100%;
+        height: 100%;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        color: #f1f5f9;
+        user-select: none;
+      }
+
+      .folly-glass-panel {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        width: 100%;
+        height: 100%;
+        background: rgba(15, 23, 42, 0.75);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 12px;
+        padding: 20px;
+        box-sizing: border-box;
+        box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+      }
+
+      .panel-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        padding-bottom: 12px;
+      }
+
+      .title {
+        font-size: 1.1rem;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: #e2e8f0;
+      }
+
+      .phase-badge {
+        font-size: 0.75rem;
+        padding: 4px 8px;
+        border-radius: 4px;
+        background: rgba(51, 65, 85, 0.6);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      .mountain-viewport {
+        position: relative;
+        flex: 1;
+        margin: 16px 0;
+        background: linear-gradient(180deg, rgba(30, 41, 59, 0.5) 0%, rgba(15, 23, 42, 0.9) 100%);
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.05);
+        overflow: hidden;
+      }
+
+      .slope-line {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        stroke: rgba(148, 163, 184, 0.2);
+        stroke-width: 2;
+      }
+
+      .boulder-marker {
+        position: absolute;
+        width: 24px;
+        height: 24px;
+        background: radial-gradient(circle, #94a3b8 20%, #475569 80%);
+        border: 2px solid #cbd5e1;
+        border-radius: 50%;
+        transform: translate(-50%, 50%);
+        transition: left 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), bottom 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+        box-shadow: 0 0 12px rgba(226, 232, 240, 0.4);
+      }
+
+      .telemetry-row {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        margin-bottom: 16px;
+      }
+
+      .telemetry-cell {
+        background: rgba(0, 0, 0, 0.2);
+        border: 1px solid rgba(255, 255, 255, 0.04);
+        padding: 8px;
+        border-radius: 6px;
+        text-align: center;
+      }
+
+      .telemetry-label {
+        font-size: 0.65rem;
+        color: #94a3b8;
+        text-transform: uppercase;
+      }
+
+      .telemetry-val {
+        font-size: 0.95rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .controls {
+        display: flex;
+        gap: 12px;
+      }
+
+      .tribute-input {
+        width: 90px;
+        background: rgba(0, 0, 0, 0.4);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        border-radius: 6px;
+        color: #fff;
+        padding: 8px;
+        font-size: 0.9rem;
+        text-align: right;
+      }
+
+      .push-button {
+        flex: 1;
+        background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+        border: none;
+        border-radius: 6px;
+        color: white;
+        font-weight: 700;
+        font-size: 0.9rem;
+        cursor: pointer;
+        transition: opacity 0.2s, transform 0.1s;
+        box-shadow: 0 4px 14px rgba(217, 119, 6, 0.3);
+      }
+
+      .push-button:hover:not(:disabled) {
+        opacity: 0.9;
+        transform: translateY(-1px);
+      }
+
+      .push-button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+    `;
+
+    const root = document.createElement("div");
+    root.className = "folly-glass-panel";
+    root.innerHTML = `
+      <div class="panel-header">
+        <div class="title">Sisyphus's Ascent</div>
+        <div class="phase-badge" id="phase-badge">IDLE</div>
+      </div>
+
+      <div class="mountain-viewport">
+        <svg class="slope-line" preserveAspectRatio="none" viewBox="0 0 100 100">
+          <line x1="0" y1="100" x2="100" y2="0" />
+        </svg>
+        <div class="boulder-marker" id="boulder"></div>
+      </div>
+
+      <div class="telemetry-row">
+        <div class="telemetry-cell">
+          <div class="telemetry-label">Altitude</div>
+          <div class="telemetry-val" id="altitude-val">0.00 m</div>
+        </div>
+        <div class="telemetry-cell">
+          <div class="telemetry-label">Balance (\u039E)</div>
+          <div class="telemetry-val" id="balance-val">0.00</div>
+        </div>
+        <div class="telemetry-cell">
+          <div class="telemetry-label">Pushes</div>
+          <div class="telemetry-val" id="pushes-val">0</div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <input type="number" id="tribute-input" class="tribute-input" value="1.0" min="0.1" step="0.5" />
+        <button id="push-btn" class="push-button">PUSH BOULDER</button>
+      </div>
+    `;
+
+    this._shadowRoot.appendChild(style);
+    this._shadowRoot.appendChild(root);
+    this.refreshView();
+  }
+
+  private bindEvents(): void {
+    if (!this._shadowRoot) return;
+
+    const pushBtn = this._shadowRoot.getElementById("push-btn") as HTMLButtonElement;
+    pushBtn.addEventListener("click", () => this.handlePushClick());
+  }
+
+  private async handlePushClick(): Promise<void> {
+    if (this._isPushing || !this._context || !this._shadowRoot) return;
+
+    const tributeInput = this._shadowRoot.getElementById("tribute-input") as HTMLInputElement;
+    const tributeFloat = parseFloat(tributeInput.value);
+
+    if (isNaN(tributeFloat) || tributeFloat <= 0) {
+      return;
+    }
+
+    this._isPushing = true;
+    this.refreshView();
+
+    // Generate local entropy commit
+    const entropyBuffer = new Uint8Array(32);
+    crypto.getRandomValues(entropyBuffer);
+    const hexEntropy = Array.from(entropyBuffer)
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+
+    // Simulate resolution local fallback / host event dispatch
+    const tributeMicro = Math.round(tributeFloat * 1_000_000);
+    this._balanceMicroXi -= tributeMicro;
+    this._pushCount += 1;
+
+    // Klepsydra calculation logic
+    const entropyVal = parseInt(hexEntropy.slice(0, 8), 16) % 10000;
+    const success = entropyVal >= 4500;
+
+    if (success) {
+      this._altitudeMm = Math.min(1_000_000, this._altitudeMm + 75_000);
+      this._balanceMicroXi += Math.round(tributeMicro * 1.5);
+      this._phase = this._altitudeMm >= 1_000_000 ? "SUMMIT_REACHED" : "REPRIEVE_CONFERRED";
+    } else {
+      this._altitudeMm = Math.max(0, Math.round(this._altitudeMm * 0.7));
+      this._phase = "SLIP_OCCURRED";
+    }
+
+    // Dispatch host custom event
+    if (this._container) {
+      const customEvt = new CustomEvent("sisyphus:push-resolved", {
+        bubbles: true,
+        composed: true,
+        detail: {
+          phase: this._phase,
+          altitudeMm: this._altitudeMm,
+          balanceMicroXi: this._balanceMicroXi,
+          pushCount: this._pushCount,
+        },
+      });
+      this._container.dispatchEvent(customEvt);
+    }
+
+    this._isPushing = false;
+    this.refreshView();
+
+    // Absurd invariant: If summit is reached, roll down after 1.5s
+    if (this._phase === "SUMMIT_REACHED") {
+      setTimeout(() => {
+        this._altitudeMm = 0;
+        this._phase = "ETERNAL_RECURRENCE_RESET";
+        this.refreshView();
+      }, 1500);
+    }
+  }
+
+  private refreshView(): void {
+    if (!this._shadowRoot) return;
+
+    const altitudeVal = this._shadowRoot.getElementById("altitude-val");
+    const balanceVal = this._shadowRoot.getElementById("balance-val");
+    const pushesVal = this._shadowRoot.getElementById("pushes-val");
+    const phaseBadge = this._shadowRoot.getElementById("phase-badge");
+    const boulder = this._shadowRoot.getElementById("boulder");
+    const pushBtn = this._shadowRoot.getElementById("push-btn") as HTMLButtonElement;
+
+    if (altitudeVal) {
+      altitudeVal.textContent = `${(this._altitudeMm / 1000).toFixed(2)} m`;
+    }
+    if (balanceVal) {
+      balanceVal.textContent = (this._balanceMicroXi / 1_000_000).toFixed(2);
+    }
+    if (pushesVal) {
+      pushesVal.textContent = this._pushCount.toString();
+    }
+    if (phaseBadge) {
+      phaseBadge.textContent = this._phase;
+    }
+
+    if (boulder) {
+      const progressRatio = this._altitudeMm / 1_000_000;
+      const leftPercent = Math.min(95, Math.max(5, progressRatio * 90 + 5));
+      const bottomPercent = Math.min(95, Math.max(5, progressRatio * 90 + 5));
+      boulder.style.left = `${leftPercent}%`;
+      boulder.style.bottom = `${bottomPercent}%`;
+    }
+
+    if (pushBtn) {
+      pushBtn.disabled = this._isPushing;
+      pushBtn.textContent = this._isPushing ? "ASCENDING..." : "PUSH BOULDER";
+    }
+  }
+}
+
+export const microApp: FederatedMicroApp<AscentAppContext> = new SisyphusAscentFederatedApp();
+export default microApp;
+```
+
+---
+
+## SECTION 8: CONCRETE VERIFICATION SUITE (`tests/evals/`)
+
+### 8.1 Domain Invariant Tests (`tests/domain/boulder-ascent.test.ts`)
+
+```typescript
+import { test, describe, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import {
+  BoulderAscentSession,
+} from "../../src/domain/models/boulder-ascent-session.js";
+import {
+  TributeAmount,
+  Altitude,
+  KlepsydraEntropy,
+} from "../../src/domain/models/value-objects.js";
+
+describe("BoulderAscentSession Aggregate Invariants", () => {
+  let idCounter: number;
+  const mockIdFactory = (): string => `evt-${++idCounter}`;
+  const validEntropy = new KlepsydraEntropy(
+    "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+  );
+
+  beforeEach(() => {
+    idCounter = 0;
+  });
+
+  test("initialization sets altitude to zero and stages Outbox message", () => {
+    const session = BoulderAscentSession.initialize(
+      mockIdFactory,
+      "00000000-0000-4000-8000-000000000001",
+      "pilgrim-42",
+      5_000_000n // 5 Xi
+    );
+
+    assert.equal(session.altitude.millimeters, 0n);
+    assert.equal(session.tributeBalance.microXi, 5_000_000n);
+    assert.equal(session.phase, "IDLE");
+
+    const events = session.getUncommittedEvents();
+    assert.equal(events.length, 1);
+    assert.equal(events[0].eventType, "AscentSessionInitialized");
+
+    const outbox = session.getOutboxBuffer();
+    assert.equal(outbox.length, 1);
+    assert.equal(outbox[0].aggregateType, "BoulderAscentSession");
+  });
+
+  test("pushing without positive tribute throws invariant error", () => {
+    const session = BoulderAscentSession.initialize(
+      mockIdFactory,
+      "00000000-0000-4000-8000-000000000001",
+      "pilgrim-42",
+      5_000_000n
+    );
+
+    assert.throws(
+      () => {
+        session.pushBoulder(mockIdFactory, new TributeAmount(0n), validEntropy);
+      },
+      { message: /Violation: Sisyphus cannot push without offering positive tribute/ }
+    );
+  });
+
+  test("pushing with tribute greater than balance throws invariant error", () => {
+    const session = BoulderAscentSession.initialize(
+      mockIdFactory,
+      "00000000-0000-4000-8000-000000000001",
+      "pilgrim-42",
+      1_000_000n
+    );
+
+    assert.throws(
+      () => {
+        session.pushBoulder(mockIdFactory, new TributeAmount(2_000_000n), validEntropy);
+      },
+      { message: /Violation: Insufficient tribute balance/ }
+    );
+  });
+
+  test("compensating push restores prior snapshot state and refunds tribute", () => {
+    const session = BoulderAscentSession.initialize(
+      mockIdFactory,
+      "00000000-0000-4000-8000-000000000001",
+      "pilgrim-42",
+      10_000_000n
+    );
+
+    // Initial Push
+    const tributeToPush = new TributeAmount(2_000_000n);
+    session.pushBoulder(mockIdFactory, tributeToPush, validEntropy);
+
+    assert.equal(session.pushCount, 1);
+    const balanceAfterPush = session.tributeBalance.microXi;
+
+    // Execute compensation
+    session.compensatePush(mockIdFactory, "idemp-001", "Simulated downstream crash");
+
+    assert.equal(session.pushCount, 0);
+    assert.equal(session.tributeBalance.microXi, 10_000_000n);
+    assert.equal(session.altitude.millimeters, 0n);
+
+    const events = session.getUncommittedEvents();
+    const lastEvent = events[events.length - 1];
+    assert.equal(lastEvent.eventType, "PushCompensated");
+  });
+
+  test("reaching summit forces eternal recurrence on next push", () => {
+    const session = BoulderAscentSession.initialize(
+      mockIdFactory,
+      "00000000-0000-4000-8000-000000000001",
+      "pilgrim-42",
+      100_000_000n
+    );
+
+    // Force altitude to summit via rehydrate
+    const summitSnapshot = {
+      sessionId: "00000000-0000-4000-8000-000000000001",
+      pilgrimId: "pilgrim-42",
+      altitudeMm: "1000000",
+      balanceMicroXi: "50000000",
+      phase: "SUMMIT_REACHED" as const,
+      pushCount: 12,
+    };
+
+    const summitSession = BoulderAscentSession.rehydrate(summitSnapshot);
+    assert.equal(summitSession.phase, "SUMMIT_REACHED");
+
+    // Next push forces recurrence
+    summitSession.pushBoulder(mockIdFactory, new TributeAmount(1_000_000n), validEntropy);
+
+    assert.equal(summitSession.phase, "ETERNAL_RECURRENCE_RESET");
+    assert.equal(summitSession.altitude.millimeters, 0n);
+  });
+});
+```
+
+### 8.2 Agent DNA Chain & Determinism Evals (`tests/evals/agent-bridge.eval.ts`)
+
+```typescript
+import { test, describe } from "node:test";
+import assert from "node:assert/strict";
+import { AscentAgentBridge } from "../../src/application/agent-bridge/ascent-agent-bridge.js";
+import { BoulderAscentSession } from "../../src/domain/models/boulder-ascent-session.js";
+import { BoulderAscentRepositoryPort } from "../../src/domain/ports/ascent-ports.js";
+
+class InMemoryAscentRepository implements BoulderAscentRepositoryPort {
+  private readonly store = new Map<string, BoulderAscentSession>();
+
+  public async load(sessionId: string): Promise<BoulderAscentSession | null> {
+    const item = this.store.get(sessionId);
+    return item ? item : null;
+  }
+
+  public async save(session: BoulderAscentSession): Promise<void> {
+    this.store.set(session.sessionId.value, session);
+  }
+}
+
+describe("AscentAgentBridge Deterministic DNA Frame Auditing", () => {
+  const sessionId = "00000000-0000-4000-8000-000000000001";
+  const pilgrimId = "pilgrim-spec-test";
+  const deterministicEntropy = "ffffffff00000000ffffffff00000000ffffffff00000000ffffffff00000000";
+
+  test("generates tamper-proof SHA-256 DNA Hash chain across consecutive actions", async () => {
+    let evtCounter = 0;
+    const repo = new InMemoryAscentRepository();
+    const session = BoulderAscentSession.initialize(
+      () => `evt-${++evtCounter}`,
+      sessionId,
+      pilgrimId,
+      50_000_000n // 50 Xi
+    );
+    await repo.save(session);
+
+    const bridge = new AscentAgentBridge(repo, () => `evt-${++evtCounter}`);
+
+    // Step 0: First Push
+    const step0 = await bridge.executePushCommand(sessionId, 2.0, deterministicEntropy, "key-001");
+    assert.equal(step0.frame.stepIndex, 0);
+    assert.match(step0.frame.dnaHash, /^[0-9a-f]{64}$/);
+
+    // Step 1: Second Push
+    const step1 = await bridge.executePushCommand(sessionId, 3.5, deterministicEntropy, "key-002");
+    assert.equal(step1.frame.stepIndex, 1);
+    assert.equal(step1.frame.previousDnaHash, step0.frame.dnaHash);
+
+    // Verify unbroken chain
+    const isChainValid = bridge.verifyIntegrityChain();
+    assert.equal(isChainValid, true);
+  });
+
+  test("detects corrupted frame during integrity audit", async () => {
+    let evtCounter = 0;
+    const repo = new InMemoryAscentRepository();
+    const session = BoulderAscentSession.initialize(
+      () => `evt-${++evtCounter}`,
+      sessionId,
+      pilgrimId,
+      50_000_000n
+    );
+    await repo.save(session);
+
+    const bridge = new AscentAgentBridge(repo, () => `evt-${++evtCounter}`);
+
+    await bridge.executePushCommand(sessionId, 1.0, deterministicEntropy, "key-001");
+    await bridge.executePushCommand(sessionId, 1.0, deterministicEntropy, "key-002");
+
+    // Tamper with memory log
+    const frames = (bridge as unknown as { _executionLog: Array<{ costCredits: number }> })._executionLog;
+    frames[0].costCredits = 9999; // Unauthorized modification
+
+    const isChainValid = bridge.verifyIntegrityChain();
+    assert.equal(isChainValid, false, "Integrity check must fail on modified costCredits.");
+  });
+
+  test("supports time-travel replay to historic step indices", async () => {
+    let evtCounter = 0;
+    const repo = new InMemoryAscentRepository();
+    const session = BoulderAscentSession.initialize(
+      () => `evt-${++evtCounter}`,
+      sessionId,
+      pilgrimId,
+      50_000_000n
+    );
+    await repo.save(session);
+
+    const bridge = new AscentAgentBridge(repo, () => `evt-${++evtCounter}`);
+
+    await bridge.executePushCommand(sessionId, 1.0, deterministicEntropy, "key-001");
+    await bridge.executePushCommand(sessionId, 2.0, deterministicEntropy, "key-002");
+    await bridge.executePushCommand(sessionId, 3.0, deterministicEntropy, "key-003");
+
+    const historicStep1 = bridge.replayToStep(1);
+    assert.equal(historicStep1.pushCount, 2);
+
+    const historicStep0 = bridge.replayToStep(0);
+    assert.equal(historicStep0.pushCount, 1);
+  });
+});
+```
+```

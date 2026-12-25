@@ -1,0 +1,241 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Sisyphus Ascent Folly Instrument API",
+    "version": "1.0.0",
+    "description": "Deterministic domain API for the Sisyphus Ascent hill-climb engine and Klepsydra water-clock mechanics running on Bun, Hono, and libSQL."
+  },
+  "paths": {
+    "/v1/ascent/session": {
+      "post": {
+        "summary": "Initialize a new ascent pilgrimage session",
+        "operationId": "initializeSession",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/InitializeSessionRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Ascent session successfully initialized",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AscentSessionResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid initialization parameters",
+            "content": {
+              "application/problem+json": {
+                "schema": { "$ref": "#/components/schemas/ProblemDetails" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ascent/session/{sessionId}": {
+      "get": {
+        "summary": "Retrieve session state, DNA audit chain, and staged outbox events",
+        "operationId": "getSessionState",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current session state",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AscentSessionResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Session not found",
+            "content": {
+              "application/problem+json": {
+                "schema": { "$ref": "#/components/schemas/ProblemDetails" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ascent/push": {
+      "post": {
+        "summary": "Offer tribute and push the boulder",
+        "operationId": "pushBoulder",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PushBoulderRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Boulder pushed successfully; outcome evaluated",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AscentSessionResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Push command rejected due to invariant violation",
+            "content": {
+              "application/problem+json": {
+                "schema": { "$ref": "#/components/schemas/ProblemDetails" }
+              }
+            }
+          },
+          "409": {
+            "description": "Concurrency conflict or uncompensated state error",
+            "content": {
+              "application/problem+json": {
+                "schema": { "$ref": "#/components/schemas/ProblemDetails" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ascent/compensate": {
+      "post": {
+        "summary": "Compensate an invalid or orphaned push action",
+        "operationId": "compensatePush",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CompensatePushRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saga compensation executed successfully",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AscentSessionResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid compensation payload",
+            "content": {
+              "application/problem+json": {
+                "schema": { "$ref": "#/components/schemas/ProblemDetails" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "InitializeSessionRequest": {
+        "type": "object",
+        "required": ["pilgrim_id", "initial_tribute_balance_micro_xi"],
+        "properties": {
+          "pilgrim_id": { "type": "string", "format": "uuid" },
+          "initial_tribute_balance_micro_xi": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "PushBoulderRequest": {
+        "type": "object",
+        "required": ["session_id", "tribute_micro_xi", "klepsydra_entropy"],
+        "properties": {
+          "session_id": { "type": "string", "format": "uuid" },
+          "tribute_micro_xi": { "type": "integer", "minimum": 1 },
+          "klepsydra_entropy": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" }
+        }
+      },
+      "CompensatePushRequest": {
+        "type": "object",
+        "required": ["session_id", "original_idempotency_key", "reason"],
+        "properties": {
+          "session_id": { "type": "string", "format": "uuid" },
+          "original_idempotency_key": { "type": "string", "format": "uuid" },
+          "reason": { "type": "string" }
+        }
+      },
+      "AscentSessionResponse": {
+        "type": "object",
+        "required": [
+          "session_id",
+          "altitude_mm",
+          "tribute_balance_micro_xi",
+          "phase",
+          "push_count",
+          "dna_hash"
+        ],
+        "properties": {
+          "session_id": { "type": "string", "format": "uuid" },
+          "altitude_mm": { "type": "integer" },
+          "tribute_balance_micro_xi": { "type": "integer" },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "IDLE",
+              "TRIBUTE_STAGED",
+              "PUSH_IN_PROGRESS",
+              "REPRIEVE_CONFERRED",
+              "SLIP_OCCURRED",
+              "SUMMIT_REACHED",
+              "ETERNAL_RECURRENCE_RESET"
+            ]
+          },
+          "push_count": { "type": "integer" },
+          "dna_hash": { "type": "string" }
+        }
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "required": ["type", "title", "status", "detail", "instance"],
+        "properties": {
+          "type": { "type": "string", "format": "uri" },
+          "title": { "type": "string" },
+          "status": { "type": "integer" },
+          "detail": { "type": "string" },
+          "instance": { "type": "string" }
+        }
+      }
+    }
+  }
+}

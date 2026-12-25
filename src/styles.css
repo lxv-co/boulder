@@ -1,0 +1,93 @@
+@import url('https://fonts.googleapis.com/icon?family=Material+Icons');
+@import "tailwindcss";
+
+:root {
+  --font-display: 'Comfortaa', system-ui, sans-serif;
+  --font-body: 'Lexend Deca', system-ui, sans-serif;
+  --tartarus-bg: #11151e;
+  --tartarus-surface: rgba(16, 20, 29, 0.92);
+  --tartarus-surface-elevated: rgba(23, 29, 41, 0.96);
+  --tartarus-amber: #f59e0b;
+  --tartarus-gold: #fbbf24;
+  --tartarus-cerulean: #38bdf8;
+  --tartarus-crimson: #f87171;
+  --tartarus-ivory: #f8fafc;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--tartarus-bg);
+  color: var(--tartarus-ivory);
+  font-family: var(--font-body);
+  font-variation-settings: 'wght' 225;
+  font-weight: 225;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbars for Aegis drawer */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(15, 20, 29, 0.5);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.3);
+  border-radius: 9999px;
+}
+
+@keyframes reel-jitter {
+  0%,
+  100% {
+    transform: translateY(-2px);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translateY(2px);
+    opacity: 1;
+  }
+}
+
+.reel-spinning {
+  animation: reel-jitter 90ms linear infinite;
+}
+
+@keyframes jackpot-flash-fade {
+  0% {
+    opacity: 0.96;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.jackpot-flash-overlay {
+  animation: jackpot-flash-fade 1.6s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reel-spinning,
+  .jackpot-flash-overlay {
+    animation: none;
+  }
+}

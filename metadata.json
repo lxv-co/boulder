@@ -1,0 +1,6 @@
+{
+  "name": "Sisyphus's Ascent",
+  "description": "A deterministic 3D mythic hill-climb micro-app powered by the Klepsydra Water-Clock Engine, Bun, Hono, and libSQL.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

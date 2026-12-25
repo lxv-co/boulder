@@ -1,0 +1,26 @@
+<main class="relative w-screen h-screen overflow-hidden select-none">
+  <app-ascent-canvas />
+
+  <!-- Warm blinding golden flash on 1-in-500 Over-the-Top Jackpot -->
+  @if (api.blindingFlashActive()) {
+    <div
+      data-jackpot-flash="true"
+      class="fixed inset-0 z-20 pointer-events-none jackpot-flash-overlay"
+      style="background: radial-gradient(circle at 60% 40%, #ffffff 0%, #fef08a 42%, #f59e0b 100%)"
+    ></div>
+  }
+
+  @if (api.appState() === 'title') {
+    <app-title-overlay />
+  } @else {
+    <app-control-dock />
+  }
+
+  @if (api.aegisOpen()) {
+    <app-aegis-drawer />
+  }
+
+  @if (auth.authModalOpen()) {
+    <app-auth-modal />
+  }
+</main>

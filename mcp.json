@@ -1,0 +1,89 @@
+{
+  "mcpVersion": "1.0.0",
+  "tools": [
+    {
+      "name": "start_ascent_session",
+      "description": "Initializes a brand-new Sisyphus boulder ascent session with a given initial tribute balance of Xi.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pilgrim_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Unique identifier of the player or pilgrim entity."
+          },
+          "initial_tribute_balance_micro_xi": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Initial reserve balance of micro-Xi (10^-6 Xi)."
+          }
+        },
+        "required": ["pilgrim_id", "initial_tribute_balance_micro_xi"]
+      }
+    },
+    {
+      "name": "offer_tribute_and_push",
+      "description": "Commits a tribute of Xi and exerts physical push force against the boulder, evaluating the Klepsydra Engine for reprieve or slip outcomes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Target ascent session ID."
+          },
+          "tribute_micro_xi": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Amount of Xi pledged for this push attempt."
+          },
+          "klepsydra_entropy": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "description": "Cryptographic 256-bit hexadecimal entropy value commit."
+          }
+        },
+        "required": ["session_id", "tribute_micro_xi", "klepsydra_entropy"]
+      }
+    },
+    {
+      "name": "query_ascent_state",
+      "description": "Queries the real-time altitude, phase, push count, and latest cryptographic DNA hash of an active session.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Target ascent session ID."
+          }
+        },
+        "required": ["session_id"]
+      }
+    },
+    {
+      "name": "compensate_failed_push",
+      "description": "Rolls back an orphaned or failed push action to maintain distributed saga consistency.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Target ascent session ID."
+          },
+          "original_idempotency_key": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The idempotency key of the command being rolled back."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Operational justification for compensation."
+          }
+        },
+        "required": ["session_id", "original_idempotency_key", "reason"]
+      }
+    }
+  ]
+}
